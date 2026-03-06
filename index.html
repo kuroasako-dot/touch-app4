@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>幼児向けタッチ反応観察アプリ</title>
+    <style>
+        /* 基本スタイル */
+        :root {
+            --bg-color: #000000;
+            --text-color: #ffffff;
+            --panel-bg: #ff6b6b;
+            --accent-color: #4CAF50;
+            --ui-bg: #f0f0f0;
+            --ui-text: #333333;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* ヘッダー情報 */
+        #info-bar {
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            text-align: center;
+            font-size: 1rem;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+        }
+
+        /* メインの表示エリア */
+        #main-stage {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            padding: 20px;
+            gap: 100px;
+        }
+
+        .panel-container {
+            flex: none;
+            width: 300px;
+            max-width: 35vw; 
+            aspect-ratio: 1 / 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 画像パネルのデザイン */
+        .image-panel {
+            width: 100%;
+            height: 100%;
+            background-color: var(--panel-bg);
+            border: 8px solid white;
+            border-radius: 40px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            overflow: hidden;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            position: relative;
+        }
+
+        .image-panel img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover; /* 枠いっぱいに表示 */
+            pointer-events: none;
+            display: block;
+        }
+
+        /* プレースホルダー（画像がない時や読み込み失敗時） */
+        .placeholder {
+            font-size: 8rem;
+            position: absolute;
+            z-index: 1;
+        }
+
+        /* アニメーション：タップ時に1.5倍に拡大 */
+        .bounce-animation {
+            transform: scale(1.5) !important;
+            z-index: 10;
+        }
+
+        .disabled {
+            opacity: 0.5;
+            cursor: default;
+        }
+
+        /* 管理者エリア */
+        #admin-area {
+            background-color: var(--ui-bg);
+            color: var(--ui-text);
+            padding: 10px;
+            max-height: 40vh;
+            overflow-y: auto;
+            border-radius: 20px 20px 0 0;
+        }
+
+        details summary {
+            padding: 10px;
+            font-weight: bold;
+            cursor: pointer;
+            text-align: center;
+            list-style: none;
+            background: #ddd;
+            border-radius: 10px;
+        }
+
+        .admin-content {
+            padding: 15px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .setting-group {
+            border: 1px solid #ccc;
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        button {
+            padding: 12px 20px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 8px;
+            background-color: #666;
+            color: white;
+            cursor: pointer;
+            margin: 4px;
+        }
+
+        button.primary {
+            background-color: #2196F3;
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+
+        #log-container {
+            margin-top: 15px;
+            font-size: 0.8rem;
+            background: #fff;
+            padding: 10px;
+            border-radius: 5px;
+            max-height: 200px;
+            overflow-y: scroll;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 4px;
+            text-align: left;
+        }
+
+        @media (max-width: 600px) {
+            #main-stage {
+                flex-direction: column;
+                gap: 50px;
+            }
+            .panel-container {
+                width: 220px;
+                max-width: 60vw;
+            }
+            .placeholder {
+                font-size: 5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="info-bar">
+    <div>試行: <span id="display-trial">1</span></div>
+    <div>正解回数: <span id="display-correct-count">0</span></div>
+</div>
+
+<div id="main-stage">
+    <div class="panel-container">
+        <div id="left-panel" class="image-panel" onclick="onTap('left')"></div>
+    </div>
+    <div class="panel-container">
+        <div id="right-panel" class="image-panel" onclick="onTap('right')"></div>
+    </div>
+</div>
+
+<div id="admin-area">
+    <details>
+        <summary>管理者設定・ログ</summary>
+        <div class="admin-content">
+            <div class="setting-group">
+                <h4>モード設定</h4>
+                <button onclick="setMode('free')">自由タップ</button>
+                <button onclick="setMode('trial')">1試行1反応</button>
+                <div id="next-btn-area" style="margin-top:10px;">
+                    <button class="primary" id="next-trial-btn" onclick="nextTrial()" disabled>つぎへ進む</button>
+                </div>
+            </div>
+            <div class="setting-group">
+                <h4>正解ターゲット</h4>
+                <button onclick="setCorrectTarget('A')">お母さん</button>
+                <button onclick="setCorrectTarget('B')">風船</button>
+            </div>
+            <div class="setting-group">
+                <h4>システム</h4>
+                <button id="toggle-sound-btn" onclick="toggleSound()">音: ON</button>
+                <button style="background:red" onclick="resetApp()">リセット</button>
+            </div>
+            <div class="setting-group" style="grid-column: 1 / -1;">
+                <h4>ログ</h4>
+                <div id="stat-summary">お母さん: 0 | 風船: 0</div>
+                <div id="log-container">
+                    <table id="log-table">
+                        <thead><tr><th>#</th><th>タップした物</th><th>結果</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </details>
+</div>
+
+<script>
+    // 最も安定して表示されやすい「lh3.googleusercontent.com」形式に変換しました
+    const CONFIG = {
+        // お母さん
+        motherImageSrc: "https://lh3.googleusercontent.com/d/1b9-NE_FGVfmxJXVlgIvVDzM-UFNNd8ft", 
+        // 風船 (以前のIDを使用)
+        balloonImageSrc: "https://lh3.googleusercontent.com/d/1ZEhOxYJzPU1wLVtTlqoVqyNM8bg3yz8n",
+        
+        defaultCorrectTarget: "A", 
+        defaultRandomMode: "every", 
+        defaultAppMode: "trial",    
+        soundEnabled: true
+    };
+
+    let state = {
+        appMode: CONFIG.defaultAppMode,
+        randomMode: CONFIG.defaultRandomMode,
+        correctTarget: CONFIG.defaultCorrectTarget,
+        soundEnabled: CONFIG.soundEnabled,
+        trialNumber: 1,
+        tapCounts: { A: 0, B: 0 },
+        isTrialFinished: false,
+        currentLayout: ["A", "B"], 
+        logs: [],
+        audioContext: null
+    };
+
+    window.onload = () => {
+        if (state.randomMode !== 'fixed') shuffleLayout();
+        render();
+    };
+
+    function render() {
+        const leftPanel = document.getElementById('left-panel');
+        const rightPanel = document.getElementById('right-panel');
+        const nextBtn = document.getElementById('next-trial-btn');
+
+        setupPanelContent(leftPanel, state.currentLayout[0]);
+        setupPanelContent(rightPanel, state.currentLayout[1]);
+
+        if (state.isTrialFinished && state.appMode === 'trial') {
+            leftPanel.classList.add('disabled');
+            rightPanel.classList.add('disabled');
+            nextBtn.disabled = false;
+        } else {
+            leftPanel.classList.remove('disabled');
+            rightPanel.classList.remove('disabled');
+            nextBtn.disabled = true;
+        }
+        document.getElementById('display-trial').textContent = state.trialNumber;
+        document.getElementById('display-correct-count').textContent = state.tapCounts[state.correctTarget];
+    }
+
+    function setupPanelContent(panel, type) {
+        panel.innerHTML = "";
+        panel.style.backgroundColor = (type === "A") ? "#ff6b6b" : "#4ecdc4";
+
+        const emoji = (type === "A") ? "👩" : "🎈";
+        const imgSrc = (type === "A") ? CONFIG.motherImageSrc : CONFIG.balloonImageSrc;
+
+        // 画像を表示しようとするが、失敗したら絵文字を出す仕組み
+        if (imgSrc) {
+            const img = document.createElement('img');
+            img.src = imgSrc;
+            // 読み込みに失敗した場合の処理
+            img.onerror = function() {
+                this.style.display = 'none';
+                panel.innerHTML = `<div class="placeholder">${emoji}</div>`;
+            };
+            panel.appendChild(img);
+        } else {
+            panel.innerHTML = `<div class="placeholder">${emoji}</div>`;
+        }
+    }
+
+    function onTap(side) {
+        if (state.appMode === 'trial' && state.isTrialFinished) return;
+
+        const tappedType = side === 'left' ? state.currentLayout[0] : state.currentLayout[1];
+        const isCorrect = tappedType === state.correctTarget;
+        const panel = document.getElementById(`${side}-panel`);
+
+        state.tapCounts[tappedType]++;
+        addLog(tappedType, isCorrect);
+
+        if (isCorrect) {
+            playSuccessMelody();
+            panel.classList.add('bounce-animation');
+            setTimeout(() => { panel.classList.remove('bounce-animation'); }, 400);
+        }
+
+        if (state.appMode === 'trial') {
+            state.isTrialFinished = true;
+            render();
+        } else {
+            state.trialNumber++;
+            if (state.randomMode === 'every') shuffleLayout();
+            render();
+        }
+        document.getElementById('stat-summary').textContent = `お母さん: ${state.tapCounts.A}回 | 風船: ${state.tapCounts.B}回`;
+    }
+
+    function nextTrial() {
+        state.trialNumber++;
+        state.isTrialFinished = false;
+        if (state.randomMode === 'every') shuffleLayout();
+        render();
+    }
+
+    function shuffleLayout() {
+        state.currentLayout = Math.random() > 0.5 ? ["A", "B"] : ["B", "A"];
+    }
+
+    function addLog(tappedType, isCorrect) {
+        const logEntry = {
+            trial: state.trialNumber,
+            tapped: tappedType === "A" ? "お母さん" : "風船",
+            result: isCorrect ? "正解" : "×"
+        };
+        state.logs.push(logEntry);
+        const tbody = document.querySelector('#log-table tbody');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${logEntry.trial}</td><td>${logEntry.tapped}</td><td style="color:${isCorrect ? 'green' : 'red'}">${logEntry.result}</td>`;
+        tbody.prepend(tr);
+    }
+
+    function initAudio() {
+        if (!state.audioContext) state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    function playSuccessMelody() {
+        if (!state.soundEnabled) return;
+        initAudio();
+        const ctx = state.audioContext;
+        const melody = [
+            { f: 261.63, d: 0.2 }, { f: 329.63, d: 0.2 }, { f: 392.00, d: 0.2 },
+            { f: 523.25, d: 0.3 }, { f: 392.00, d: 0.2 }, { f: 440.00, d: 0.2 }, { f: 523.25, d: 0.6 }
+        ];
+        let startTime = ctx.currentTime;
+        melody.forEach(note => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(note.f, startTime);
+            gain.gain.setValueAtTime(0, startTime);
+            gain.gain.linearRampToValueAtTime(0.2, startTime + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.01, startTime + note.d);
+            osc.connect(gain); gain.connect(ctx.destination);
+            osc.start(startTime); osc.stop(startTime + note.d);
+            startTime += note.d + 0.05;
+        });
+    }
+
+    function setMode(m) { state.appMode = m; state.isTrialFinished = false; render(); }
+    function setCorrectTarget(t) { state.correctTarget = t; render(); }
+    function toggleSound() {
+        state.soundEnabled = !state.soundEnabled;
+        document.getElementById('toggle-sound-btn').textContent = `音: ${state.soundEnabled ? 'ON' : 'OFF'}`;
+    }
+    function resetApp() {
+        if (!confirm("リセットしますか？")) return;
+        state.trialNumber = 1; state.tapCounts = { A: 0, B: 0 }; state.logs = []; state.isTrialFinished = false;
+        document.querySelector('#log-table tbody').innerHTML = "";
+        render();
+    }
+</script>
+
+</body>
+</html>
